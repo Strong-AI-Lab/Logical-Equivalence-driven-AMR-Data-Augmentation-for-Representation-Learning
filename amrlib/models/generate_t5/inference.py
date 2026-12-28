@@ -48,7 +48,7 @@ class Inference(GTOSInferenceBase):
         for batch in tqdm(dataloader, disable=disable_progress):
             # Form encodings and tokenize
             input_text = ['%s' % graph for graph in batch]
-            input_encodings = self.tokenizer.batch_encode_plus(input_text, padding=True,
+            input_encodings = self.tokenizer(input_text, padding=True,
                                     truncation=True, max_length=self.max_graph_len,
                                     return_overflowing_tokens=True)
             # Check if any graphs were truncated (requires return_overflowing_tokens=True)

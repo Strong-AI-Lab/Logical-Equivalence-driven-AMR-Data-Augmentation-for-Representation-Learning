@@ -570,9 +570,7 @@ def save_all_extended_context_replicated(data_type=0):
 
         # all_extended_contexts.append(cur_all_extended_context)
         # all_extended_sentences.append(extended_sentence)
-        df = df.append(
-            {'Original_Sentence': row["Original_Sentence"], 'Parsed_Sentence': row['Parsed_Sentence'], 'LReasoner_generated_positive_samples': extended_sentence, "Positive_samples_labels": 1},
-            ignore_index=True)
+        df.loc[len(df)] = {'Original_Sentence': row["Original_Sentence"], 'Parsed_Sentence': row['Parsed_Sentence'], 'LReasoner_generated_positive_samples': extended_sentence, "Positive_samples_labels": 1}
 
     # np.save(extended_context_file, all_extended_contexts)
     # np.save(extended_context_file, all_extended_sentences)

@@ -103,10 +103,10 @@ class Trainer(object):
         entries['target_text'] = ['%s' % sent  for sent  in entries['sent']]
         # Form the input encodings
         sents = entries['sent']
-        input_encodings  = self.tokenizer.batch_encode_plus(entries['input_text'],
+        input_encodings  = self.tokenizer(entries['input_text'],
                             padding=True, truncation=True, max_length=self.max_in_len,
                             return_overflowing_tokens=True)
-        target_encodings = self.tokenizer.batch_encode_plus(entries['target_text'],
+        target_encodings = self.tokenizer(entries['target_text'],
                             padding=True, truncation=True, max_length=self.max_out_len,
                             return_overflowing_tokens=True)
         # Remove any graphs that are greater than max length after tokenization

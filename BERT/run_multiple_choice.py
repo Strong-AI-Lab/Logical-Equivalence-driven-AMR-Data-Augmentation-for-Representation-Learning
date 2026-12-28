@@ -17,6 +17,7 @@
 
 
 import argparse
+import ast
 import glob
 import logging
 import os
@@ -28,9 +29,9 @@ from torch.utils.data import DataLoader, RandomSampler, SequentialSampler, Tenso
 from torch.utils.data.distributed import DistributedSampler
 from tqdm import tqdm, trange
 
+from transformers.utils import SAFE_WEIGHTS_NAME
 from transformers import (
     WEIGHTS_NAME,
-    AdamW,
     BertConfig,
     BertForMultipleChoice,
     BertTokenizer,
@@ -114,8 +115,8 @@ def train(args, train_dataset, model, tokenizer):
         },
         {"params": [p for n, p in model.named_parameters() if any(nd in n for nd in no_decay)], "weight_decay": 0.0},
     ]
-    exec('args.adam_betas = ' + args.adam_betas)
-    optimizer = AdamW(optimizer_grouped_parameters, lr=args.learning_rate, betas=args.adam_betas, eps=args.adam_epsilon)
+    args.adam_betas = ast.literal_eval(args.adam_betas)
+    optimizer = torch.optim.AdamW(optimizer_grouped_parameters, lr=args.learning_rate, betas=args.adam_betas, eps=args.adam_epsilon)
     assert not ((args.warmup_steps > 0) and (args.warmup_proportion > 0)), "--only can set one of --warmup_steps and --warm_ratio "
     if args.warmup_proportion > 0:
         args.warmup_steps = int(t_total * args.warmup_proportion)
@@ -283,7 +284,7 @@ def train(args, train_dataset, model, tokenizer):
                         args.local_rank == -1 and args.evaluate_during_training
                     ):  # Only evaluate when single GPU otherwise metrics may not average well
                         train_preds, train_label_ids, train_acc, best_steps, best_dev_acc = evaluate_model(train_preds, train_label_ids, tb_writer, args, model, tokenizer, best_steps, best_dev_acc)
-                    tb_writer.add_scalar("training/lr", scheduler.get_lr()[0], global_step)
+                    tb_writer.add_scalar("training/lr", scheduler.get_last_lr()[0], global_step)
                     tb_writer.add_scalar("training/loss", (tr_loss - logging_loss) / args.logging_steps, global_step)
                     logger.info(
                         "Average loss: %s, average acc: %s at global step: %s",
@@ -411,7 +412,7 @@ def load_and_cache_examples(args, task, tokenizer, evaluate=False, test=False):
     assert not (evaluate and test)
     cached_features_file = os.path.join(
         args.data_dir,
-        "cached_{}_{}_{}_{}".format(
+        "cached_tensors_v1_{}_{}_{}_{}".format(
             cached_mode,
             list(filter(None, args.model_name_or_path.split("/"))).pop(),
             str(args.max_seq_length),
@@ -420,7 +421,7 @@ def load_and_cache_examples(args, task, tokenizer, evaluate=False, test=False):
     )
     if os.path.exists(cached_features_file) and not args.overwrite_cache:
         logger.info("Loading features from cached file %s", cached_features_file)
-        features = torch.load(cached_features_file)
+        tensors = torch.load(cached_features_file, map_location="cpu", weights_only=True)
     else:
         logger.info("Creating features from dataset file at %s", args.data_dir)
         label_list = processor.get_labels()
@@ -439,20 +440,18 @@ def load_and_cache_examples(args, task, tokenizer, evaluate=False, test=False):
             pad_on_left=bool(args.model_type in ["xlnet"]),  # pad on the left for xlnet
             pad_token_segment_id=4 if args.model_type in ["xlnet"] else 0,
         )
+        tensors = tuple(
+            torch.tensor(select_field(features, field), dtype=torch.long)
+            for field in ("input_ids", "input_mask", "segment_ids")
+        ) + (torch.tensor([f.label for f in features], dtype=torch.long),)
         if args.local_rank in [-1, 0]:
-            logger.info("Saving features into cached file %s", cached_features_file)
-            torch.save(features, cached_features_file)
+            logger.info("Saving tensors into cached file %s", cached_features_file)
+            torch.save(tensors, cached_features_file)
 
     if args.local_rank == 0:
-        torch.distributed.barrier()  # Make sure only the first process in distributed training process the dataset, and the others will use the cache
+        torch.distributed.barrier()
 
-    # Convert to Tensors and build dataset
-    all_input_ids = torch.tensor(select_field(features, "input_ids"), dtype=torch.long)
-    all_input_mask = torch.tensor(select_field(features, "input_mask"), dtype=torch.long)
-    all_segment_ids = torch.tensor(select_field(features, "segment_ids"), dtype=torch.long)
-    all_label_ids = torch.tensor([f.label for f in features], dtype=torch.long)
-
-    dataset = TensorDataset(all_input_ids, all_input_mask, all_segment_ids, all_label_ids)
+    dataset = TensorDataset(*tensors)
     return dataset
 
 
@@ -668,7 +667,6 @@ def main():
     )
     model = model_class.from_pretrained(
         args.model_name_or_path,
-        from_tf=bool(".ckpt" in args.model_name_or_path),
         config=config,
         cache_dir=args.cache_dir if args.cache_dir else None,
         ignore_mismatched_sizes=True,
@@ -720,9 +718,10 @@ def main():
             args.output_dir = args.model_name_or_path
         checkpoints = [args.output_dir]
         if args.eval_all_checkpoints:
-            checkpoints = list(
-                os.path.dirname(c) for c in sorted(glob.glob(args.output_dir + "/**/" + WEIGHTS_NAME, recursive=True))
-            )
+            checkpoints = sorted({
+                os.path.dirname(c) for name in (WEIGHTS_NAME, SAFE_WEIGHTS_NAME)
+                for c in glob.glob(os.path.join(args.output_dir, "**", name), recursive=True)
+            })
             logging.getLogger("transformers.modeling_utils").setLevel(logging.WARN)  # Reduce logging
         logger.info("Evaluate the following checkpoints: %s", checkpoints)
         for checkpoint in checkpoints:

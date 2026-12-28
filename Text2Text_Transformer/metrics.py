@@ -1,22 +1,20 @@
 from readability.readability import Readability
 import language_tool_python
-grammar_tool = language_tool_python.LanguageToolPublicAPI('es')
+
 from rouge_score import rouge_scorer
 from rouge_score import scoring
 
-import nltk
-nltk.download('punkt')
-
-import bert_score
 # from fast_bleu import BLEU, SelfBLEU
 import numpy
 
 def bertscore(generation, ref):
+    import bert_score
     [precision_s, recall_s, f1_s] = bert_score.score(cands=generation, refs=ref, lang='en')
     return [round(float(num), 2) for num in f1_s]
 
 
 def corpus_bertscore(generation, ref):
+    import bert_score
     [precision_s, recall_s, f1_s] = bert_score.score(cands=generation, refs=ref, lang='en')
     return f1_s
 
@@ -27,6 +25,7 @@ def corpus_bertscore(generation, ref):
 #     return round(float(numpy.mean(result[4])), 2)
 
 def gramm_err_rate(generation):
+    grammar_tool = language_tool_python.LanguageToolPublicAPI('es')
     matches = grammar_tool.check(generation)
     if len(generation.split()) < 1:
         return -1

@@ -23,7 +23,22 @@ We released model weights that have been trained on our AMR-LDA augmented data. 
 -->
 
 ## To replicate our experiment result, you can follow the following steps.
-1. Install the all required packages from the requirements_latest.txt `pip install -r requirements_latest.txt`
+Use a fresh Python 3.12 environment. These dependencies replace the historical experiment environment. For a CPU-only or CUDA-specific installation, install a compatible [PyTorch build](https://pytorch.org/get-started/locally/) first.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -U pip
+python -m pip install -r requirements_latest.txt
+python -m pip check
+python tests/test_dependency_upgrade.py
+```
+
+For text generation, install `python -m pip install -r Text2Text_Transformer/requirements.txt`. For NLTK-based processing, provision the required data with `python -m nltk.downloader wordnet punkt_tab`.
+
+The full text-to-text batch evaluation also requires `bert-score`. Plotting in `BERT/fine_tune.py` requires Matplotlib and Seaborn. These extras bring in Pillow. Check current advisories for Pillow (including CVE-2026-137940) before installing them. The default environments use TensorBoardX for logging. Legacy Apex and ptvsd flags require separate tooling and are disabled by default.
+
+Use trusted checkpoints only. Multiple-choice training rebuilds old feature caches as tensors. The offline smoke test exercises a tiny model and does not reproduce the paper’s results.
 
 ## Logical equivalence-driven data augmentation
 ### Synthetic sentences generation

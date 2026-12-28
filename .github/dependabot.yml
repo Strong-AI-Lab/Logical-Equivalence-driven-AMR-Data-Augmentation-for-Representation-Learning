@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directories:
+      - "/"
+      - "/Text2Text_Transformer"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Pacific/Auckland"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    groups:
+      routine-python-updates:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

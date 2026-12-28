@@ -2,12 +2,8 @@ import math
 import string
 
 import sacrebleu
-import t5.evaluation.metrics as t5
 import metrics as metrics
 from tqdm import tqdm
-from nltk.corpus import stopwords
-import nltk
-nltk.download('stopwords')
 
 def divide_chunks(l, n):
     # looping till length l
@@ -130,13 +126,16 @@ def corpus_score_total(input_text, target_text, predictions):
 
     for i in range(len(predictions)):
         # BLEU
-        bleu_analysis = t5.bleu(target_text, [predictions[i]])
+        references = [target_text] if isinstance(target_text, str) else target_text
+        bleu_analysis = sacrebleu.corpus_bleu(
+            [predictions[i]], [[ref] for ref in references], tokenize="intl"
+        )
         # Rouge
         rouge_analysis = metrics.rouge(target_text, [predictions[i]])
         rouge_score = rouge_analysis['rougeLsum']
 
         total_list.append({"input": input_text, "label": target_text,
-         "bleu_pred": predictions[i], "bleu_score": round(bleu_analysis['bleu'],3),
+         "bleu_pred": predictions[i], "bleu_score": round(bleu_analysis.score, 3),
          "rouge_pred": predictions[i], "rouge_score": round(rouge_score,3)})
 
     return total_list

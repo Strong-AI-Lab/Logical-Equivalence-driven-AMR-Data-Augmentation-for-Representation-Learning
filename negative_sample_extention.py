@@ -12,18 +12,14 @@ cut_line = dataframe.shape[0]
 
 negative_sample_k = 2  ## add 50% negative samples
 for index, row in dataframe.iterrows():
-    df = df.append(
-        {'sentence1': row["sentence1"], 'sentence2': row["sentence2"],
-         'label': row["label"]},
-        ignore_index=True)
+    df.loc[len(df)] = {'sentence1': row["sentence1"], 'sentence2': row["sentence2"],
+         'label': row["label"]}
     
     if row["label"] == 1:
         for i in range(negative_sample_k):
             negative_sentence = negative_dataframe["sentence2"][random.randint(0,negative_dataframe.shape[0]-1)]
-            df = df.append(
-                {'sentence1': row["sentence1"], 'sentence2': negative_sentence,
-                'label': 0},
-                ignore_index=True)
+            df.loc[len(df)] = {'sentence1': row["sentence1"], 'sentence2': negative_sentence,
+                'label': 0}
 
 df = shuffle(df)
 df_final = df.head(cut_line)

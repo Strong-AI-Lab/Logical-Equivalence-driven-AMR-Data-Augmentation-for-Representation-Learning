@@ -585,11 +585,10 @@ for idx, item in enumerate(dataframe_list_single_sentences):
         # sents, _ = gtos.generate(double_negation_list)
         for sent_id in range(len(double_negation_list)):
             bleu_score = bleu([double_negation_sentence_and_tag_list[sent_id][0]], [double_negation_list[sent_id]])
-            df = df.append(
-                {'Origin': keywords_list[idx], 'Original_Sentence': double_negation_sentence_and_tag_list[sent_id][0],
+            df.loc[len(df)] = {'Origin': keywords_list[idx], 'Original_Sentence': double_negation_sentence_and_tag_list[sent_id][0],
                  'Generated_Sentence': double_negation_list[sent_id], 'BLEU_Score': bleu_score['bleu'],
                  'Label': double_negation_label_list[sent_id], 'Tag': "Double negation law",
-                 "logic_words": double_negation_sentence_and_tag_list[sent_id][1]}, ignore_index=True)
+                 "logic_words": double_negation_sentence_and_tag_list[sent_id][1]}
 
 for idx, item in enumerate(dataframe_list):
     for index, row in item.iterrows():
@@ -640,17 +639,17 @@ for idx, item in enumerate(dataframe_list):
         sents, _ = gtos.generate(contraposition_list)
         for sent_id in range(len(sents)):
             bleu_score = bleu([contraposition_sentence_and_tag_list[sent_id][0]], [sents[sent_id]])
-            df = df.append({'Origin':keywords_list[idx],'Original_Sentence': contraposition_sentence_and_tag_list[sent_id][0], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu'], 'Label': contraposition_label_list[sent_id], 'Tag':"Contraposition law", 'logic_words':contraposition_sentence_and_tag_list[sent_id][1]},ignore_index=True)
+            df.loc[len(df)] = {'Origin':keywords_list[idx],'Original_Sentence': contraposition_sentence_and_tag_list[sent_id][0], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu'], 'Label': contraposition_label_list[sent_id], 'Tag':"Contraposition law", 'logic_words':contraposition_sentence_and_tag_list[sent_id][1]}
     if len(commutative_list) > 0:
         sents, _ = gtos.generate(commutative_list)
         for sent_id in range(len(sents)):
             bleu_score = bleu([commutative_sentence_and_tag_list[sent_id][0]], [sents[sent_id]])
-            df = df.append({'Origin':keywords_list[idx],'Original_Sentence': commutative_sentence_and_tag_list[sent_id][0], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu'], 'Label': commutative_label_list[sent_id], 'Tag':"Commutative law", 'logic_words':commutative_sentence_and_tag_list[sent_id][1]},ignore_index=True)
+            df.loc[len(df)] = {'Origin':keywords_list[idx],'Original_Sentence': commutative_sentence_and_tag_list[sent_id][0], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu'], 'Label': commutative_label_list[sent_id], 'Tag':"Commutative law", 'logic_words':commutative_sentence_and_tag_list[sent_id][1]}
     if len(implication_list) > 0:
         sents, _ = gtos.generate(implication_list)
         for sent_id in range(len(sents)):
             bleu_score = bleu([implication_sentence_and_tag_list[sent_id][0]], [sents[sent_id]])
-            df = df.append({'Origin':keywords_list[idx],'Original_Sentence': implication_sentence_and_tag_list[sent_id][0], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu'], 'Label': implication_label_list[sent_id], 'Tag':"Implication law", 'logic_words':implication_sentence_and_tag_list[sent_id][1]},ignore_index=True)
+            df.loc[len(df)] = {'Origin':keywords_list[idx],'Original_Sentence': implication_sentence_and_tag_list[sent_id][0], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu'], 'Label': implication_label_list[sent_id], 'Tag':"Implication law", 'logic_words':implication_sentence_and_tag_list[sent_id][1]}
 
     df.to_csv("./"+keywords_list[idx]+"_xfm_t5wtense_logical_equivalence_list.csv",index = None,encoding = 'utf8')
 

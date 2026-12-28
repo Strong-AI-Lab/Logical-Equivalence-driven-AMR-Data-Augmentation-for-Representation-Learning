@@ -28,13 +28,11 @@ import Data2TextScorer as scorer
 import copy
 import json
 import evaluation
-from torch_scatter import scatter_min
+
 
 from transformers import (
-    MODEL_WITH_LM_HEAD_MAPPING,
-    AdamW,
     AutoConfig,
-    AutoModelWithLMHead,
+    AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoModelForMaskedLM,
     AutoTokenizer,
     PreTrainedModel,
     PreTrainedTokenizer,
@@ -50,8 +48,6 @@ except ImportError:
 logger = logging.getLogger(__name__)
 logger.setLevel(level=logging.INFO)
 
-MODEL_CONFIG_CLASSES = list(MODEL_WITH_LM_HEAD_MAPPING.keys())
-MODEL_TYPES = tuple(conf.model_type for conf in MODEL_CONFIG_CLASSES)
 
 
 def write_into_file(file_path, content):
@@ -140,7 +136,7 @@ class DataCollatorForData2TextLanguageModeling:
         if are_tensors_same_length:
             return torch.stack(examples, dim=0)
         else:
-            if self.tokenizer._pad_token is None:
+            if self.tokenizer.pad_token is None:
                 raise ValueError(
                     "You are attempting to pad samples but the tokenizer you are using"
                     f" ({self.tokenizer.__class__.__name__}) does not have one."
@@ -164,7 +160,7 @@ class DataCollatorForData2TextLanguageModeling:
             self.tokenizer.get_special_tokens_mask(val, already_has_special_tokens=True) for val in labels.tolist()
         ]
         probability_matrix.masked_fill_(torch.tensor(special_tokens_mask, dtype=torch.bool), value=0.0)
-        if self.tokenizer._pad_token is not None:
+        if self.tokenizer.pad_token is not None:
             padding_mask = labels.eq(self.tokenizer.pad_token_id)
             probability_matrix.masked_fill_(padding_mask, value=0.0)
         masked_indices = torch.bernoulli(probability_matrix).bool()
@@ -263,7 +259,7 @@ def load_and_cache_examples(args, tokenizer, evaluate=False):
     file_path = args.eval_data_file if evaluate else args.train_data_file
     if args.line_by_line:
         return LineByLineData2TextTextDataset(tokenizer, file_path=file_path, block_size=args.block_size,
-                                        bos_tok=tokenizer.bos_token, eos_tok=tokenizer.eos_token, additional_special_tokens=tokenizer.additional_special_tokens)
+                                        bos_tok=tokenizer.bos_token, eos_tok=tokenizer.eos_token, additional_special_tokens=tokenizer.extra_special_tokens)
 
 def set_seed(args):
     random.seed(args.seed)
@@ -324,7 +320,7 @@ def mask_tokens(inputs: torch.Tensor, tokenizer: PreTrainedTokenizer, args) -> T
         tokenizer.get_special_tokens_mask(val, already_has_special_tokens=True) for val in labels.tolist()
     ]
     probability_matrix.masked_fill_(torch.tensor(special_tokens_mask, dtype=torch.bool), value=0.0)
-    if tokenizer._pad_token is not None:
+    if tokenizer.pad_token is not None:
         padding_mask = labels.eq(tokenizer.pad_token_id)
         probability_matrix.masked_fill_(padding_mask, value=0.0)
     masked_indices = torch.bernoulli(probability_matrix).bool()
@@ -375,7 +371,7 @@ def train(args, train_dataset, model: PreTrainedModel, tokenizer: PreTrainedToke
         },
         {"params": [p for n, p in model.named_parameters() if any(nd in n for nd in no_decay)], "weight_decay": 0.0},
     ]
-    optimizer = AdamW(optimizer_grouped_parameters, lr=args.learning_rate, eps=args.adam_epsilon)
+    optimizer = torch.optim.AdamW(optimizer_grouped_parameters, lr=args.learning_rate, eps=args.adam_epsilon)
     # scheduler = get_linear_schedule_with_warmup(
     #     optimizer, num_warmup_steps=args.warmup_steps, num_training_steps=t_total
     # )
@@ -474,8 +470,7 @@ def train(args, train_dataset, model: PreTrainedModel, tokenizer: PreTrainedToke
                 inputs = batch['input_ids']
                 labels = batch['labels']
 
-                ind = torch.where(torch.not_equal(labels, -100))
-                inputs_end = scatter_min(ind[1], ind[0])[0]
+                inputs_end = labels.ne(-100).long().argmax(dim=1)
 
                 label_sents = []
                 input_data = []
@@ -485,8 +480,8 @@ def train(args, train_dataset, model: PreTrainedModel, tokenizer: PreTrainedToke
                 for ind, i_s in zip(inputs_end, batch['input_ids']):
                     input_data.append(
                         tokenizer.decode(i_s[:ind]).strip())
-                input_ids = tokenizer.batch_encode_plus(input_data, padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
-                labels = tokenizer.batch_encode_plus(label_sents,padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
+                input_ids = tokenizer(input_data, padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
+                labels = tokenizer(label_sents,padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
                 outputs = model(input_ids=input_ids, labels=labels)
             else:
                 outputs = model(**batch)
@@ -523,7 +518,7 @@ def train(args, train_dataset, model: PreTrainedModel, tokenizer: PreTrainedToke
                         results = evaluate(global_step, args, model, tokenizer)
                         for key, value in results.items():
                             tb_writer.add_scalar("eval_{}".format(key), value, global_step)
-                    tb_writer.add_scalar("lr", scheduler.get_lr()[0], global_step)
+                    tb_writer.add_scalar("lr", scheduler.get_last_lr()[0], global_step)
                     tb_writer.add_scalar("loss", (tr_loss - logging_loss) / len(train_dataloader), global_step)
 
                     log_str = 'loss: ' + str((tr_loss - logging_loss) / len(train_dataloader)) \
@@ -611,8 +606,7 @@ def evaluate(global_step, args, model: PreTrainedModel, tokenizer: PreTrainedTok
                 inputs = batch['input_ids']
                 labels = batch['labels']
 
-                ind = torch.where(torch.not_equal(labels, -100))
-                inputs_end = scatter_min(ind[1], ind[0])[0]
+                inputs_end = labels.ne(-100).long().argmax(dim=1)
 
                 label_sents = []
                 input_data = []
@@ -622,8 +616,8 @@ def evaluate(global_step, args, model: PreTrainedModel, tokenizer: PreTrainedTok
                 for ind, i_s in zip(inputs_end, batch['input_ids']):
                     input_data.append(
                         tokenizer.decode(i_s[:ind]).strip())
-                input_ids = tokenizer.batch_encode_plus(input_data, padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
-                labels = tokenizer.batch_encode_plus(label_sents,padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
+                input_ids = tokenizer(input_data, padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
+                labels = tokenizer(label_sents,padding=True,truncation=True,max_length=512,return_tensors='pt')['input_ids'].to(args.device)
                 outputs = model(input_ids=input_ids, labels=labels)
             else:
                 outputs = model(**batch)
@@ -899,6 +893,9 @@ def finetune(paras):
             "and load it from here, using --config_name"
         )
 
+    model_class = AutoModelForSeq2SeqLM if config.is_encoder_decoder else (
+        AutoModelForMaskedLM if args.mlm else AutoModelForCausalLM
+    )
     if args.tokenizer_name:
         tokenizer = AutoTokenizer.from_pretrained(args.tokenizer_name, cache_dir=args.cache_dir, add_prefix_space=True)
     elif args.model_name_or_path:
@@ -917,15 +914,14 @@ def finetune(paras):
         args.block_size = min(args.block_size, tokenizer.model_max_length)
 
     if args.model_name_or_path:
-        model = AutoModelWithLMHead.from_pretrained(
+        model = model_class.from_pretrained(
             args.model_name_or_path,
-            from_tf=bool(".ckpt" in args.model_name_or_path),
             config=config,
             cache_dir=args.cache_dir,
         )
     else:
         logger.info("Training new model from scratch")
-        model = AutoModelWithLMHead.from_config(config)
+        model = model_class.from_config(config)
 
     model.to(args.device)
 
@@ -936,7 +932,7 @@ def finetune(paras):
 
     # We don't add special tokens now.
 
-    special_tokens_dict = {'additional_special_tokens': ['<sen2sen>']}
+    special_tokens_dict = {'extra_special_tokens': ['<sen2sen>']}
     num_added_toks = tokenizer.add_special_tokens(special_tokens_dict)
     print("The number of add special tokens is: ", num_added_toks)
     model.resize_token_embeddings(len(tokenizer))
@@ -987,7 +983,7 @@ def finetune(paras):
         torch.save(args, os.path.join(args.output_dir, "training_args.bin"))
 
         # Load a trained model and vocabulary that you have fine-tuned
-        model = AutoModelWithLMHead.from_pretrained(args.output_dir)
+        model = model_class.from_pretrained(args.output_dir)
         tokenizer = AutoTokenizer.from_pretrained(args.output_dir)
         model.to(args.device)
 

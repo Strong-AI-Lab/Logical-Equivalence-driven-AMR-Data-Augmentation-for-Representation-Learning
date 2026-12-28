@@ -2,14 +2,12 @@ import pandas as pd
 from sklearn.metrics import mean_squared_error
 import torch
 from torch.utils.data import TensorDataset, DataLoader, RandomSampler, SequentialSampler
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, AdamW, get_linear_schedule_with_warmup
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, get_linear_schedule_with_warmup
 import numpy as np
 import random
 import os
 import time
 import datetime
-import matplotlib.pyplot as plt
-import seaborn as sns
 import logging
 
 from bert_config import opt
@@ -184,9 +182,8 @@ def train(**args):
     model.to(device)
 
     # 3.2 Optimizer & Learning Rate Scheduler
-    # Note: AdamW is a class from the huggingface library (as opposed to pytorch)
-    # I believe the 'W' stands for 'Weight Decay fix"
-    optimizer = AdamW(model.parameters(), lr=opt.lr, eps=opt.eps)
+
+    optimizer = torch.optim.AdamW(model.parameters(), weight_decay=0.0, lr=opt.lr, eps=opt.eps)
 
     # Total number of training steps is number of batches * number of epochs.
     total_steps = len(train_dataloader) * opt.epochs
@@ -344,6 +341,8 @@ def train(**args):
 
     # 3.4 Plot
     # Plot the average loss in training
+    import matplotlib.pyplot as plt
+    import seaborn as sns
     sns.set(style='darkgrid')  # Use plot styling from seaborn.
     sns.set(font_scale=1.5)  # Increase the plot size and font size.
     plt.rcParams["figure.figsize"] = (12, 6)

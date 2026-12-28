@@ -4,7 +4,7 @@ import os
 from config import opt
 os.environ['CUDA_VISIBLE_DEVICES'] = opt.gpu_id
 from sentence_transformers import SentenceTransformer
-from transformers import AutoTokenizer, AutoModelWithLMHead
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoConfig
 import torch
 from tqdm.auto import tqdm
 from torch.utils.data import DataLoader, SequentialSampler
@@ -28,7 +28,7 @@ def load_examples_and_label(test_data_path, tokenizer):
     data_samples = pd.read_csv(test_data_path, index_col=False).values.tolist()
 
     for sample in data_samples:
-        # src_text.append(tokenizer.bos_token + sample[1] + tokenizer.additional_special_tokens[0])
+        # src_text.append(tokenizer.bos_token + sample[1] + tokenizer.extra_special_tokens[0])
         # src_text.append(sample[1] + ' prefix ')
         if str(sample[0]) != 'nan':
             if opt.flag in [
@@ -74,7 +74,8 @@ def generate(model_type: str, model_path: str, test_data_path: str, output_path:
     print("The generated result saved path is: ", output_path)
     tokenizer = AutoTokenizer.from_pretrained(model_path)
     # if opt.flag == "finetune_gpt2" or opt.flag == "finetune_gpt2_prefix":
-    model = AutoModelWithLMHead.from_pretrained(model_path)
+    model_class = AutoModelForSeq2SeqLM if AutoConfig.from_pretrained(model_path).is_encoder_decoder else AutoModelForCausalLM
+    model = model_class.from_pretrained(model_path)
         
     test_datasets = load_examples_and_label(test_data_path, tokenizer)
     if os.path.isfile(output_path):
@@ -119,7 +120,7 @@ def get_model_generation(samples, model, tokenizer, num_return_sequences=opt.num
     sample = samples[0]
 
     # if opt.flag == "finetune_gpt2" or opt.flag == "finetune_gpt2_prefix":
-    inputs = tokenizer.batch_encode_plus(list(sample), return_tensors="pt", padding=True)
+    inputs = tokenizer(list(sample), return_tensors="pt", padding=True)
     generation_output = model.generate(inputs["input_ids"].to(device),
                                         min_length=opt.min_length,
                                         max_length=opt.max_length,
@@ -132,6 +133,6 @@ def get_model_generation(samples, model, tokenizer, num_return_sequences=opt.num
     
     generation = tokenizer.batch_decode(generation_output, skip_special_tokens=True)
     generation = [generation[i:i + num_return_sequences] for i in range(0, len(generation), num_return_sequences)]
-    return [[m_i.replace(n.replace(tokenizer.bos_token, '').replace(tokenizer.additional_special_tokens[0], ''),
+    return [[m_i.replace(n.replace(tokenizer.bos_token, '').replace(tokenizer.extra_special_tokens[0], ''),
                                "").strip() for m_i in m] for n, m in zip(sample, generation)]
 

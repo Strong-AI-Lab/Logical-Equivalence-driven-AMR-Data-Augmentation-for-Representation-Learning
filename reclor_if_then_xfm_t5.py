@@ -53,7 +53,7 @@ gtos = amrlib.load_gtos_model("../amrlib/models/model_generate_t5-v0_1_0")
 sents, _ = gtos.generate(graphs)
 for sent_id in range(len(sents)):
     bleu_score = bleu([sentence_list[sent_id]], [sents[sent_id]])
-    df = df.append({'Original_Sentence': sentence_list[sent_id], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu']},ignore_index=True)
+    df.loc[len(df)] = {'Original_Sentence': sentence_list[sent_id], 'Generated_Sentence': sents[sent_id], 'BLEU_Score': bleu_score['bleu']}
 
 df.to_csv("../amrlib/extracted_data_if_then/reclor_if_then_xfm_t5_bleu_list.csv",index = None,encoding = 'utf8')
 

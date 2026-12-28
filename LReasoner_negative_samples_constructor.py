@@ -953,11 +953,9 @@ def save_all_negative_context(data_type=0):
                                'Positive_samples_labels', 'LReasoner_generated_negative_samples', 'Negative_samples_labels'])
 
     for index, row in conclusions_premises_constituents.iterrows():
-        df = df.append(
-            {'Original_Sentence': row["Original_Sentence"], 'Parsed_Sentence': row['Parsed_Sentence'],
+        df.loc[len(df)] = {'Original_Sentence': row["Original_Sentence"], 'Parsed_Sentence': row['Parsed_Sentence'],
              'LReasoner_generated_positive_samples': row["LReasoner_generated_positive_samples"], "Positive_samples_labels": row["Positive_samples_labels"],
-             'LReasoner_generated_negative_samples': all_negative_contexts[index][0], "Negative_samples_labels": 0},
-            ignore_index=True)
+             'LReasoner_generated_negative_samples': all_negative_contexts[index][0], "Negative_samples_labels": 0}
 
     df.to_csv(negative_context_file)
     # np.save(negative_context_file, all_negative_contexts)
